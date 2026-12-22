@@ -62,7 +62,7 @@ export async function viewTender(id: unknown): Promise<TenderView> {
 export async function loadSamples(): Promise<TenderSummary[]> {
   const { tenders, evidence } = buildSamples(today(), newId());
   for (const old of await getTenders()) if (old.isSample) await removeTender(old.id);
-  const own = (await getEvidence()).filter((e) => !e.id.startsWith('ev-'));
+  const own = (await getEvidence()).filter((e) => !e.id.startsWith('ev-') && !e.forSample);
   await saveEvidence([...evidence, ...own]);
   for (const tender of tenders) await saveTender(tender);
   return listTenders();
@@ -165,8 +165,10 @@ export async function putEvidence(input: Record<string, unknown>): Promise<void>
   const items = await getEvidence();
   const link = typeof input.link === 'string' ? input.link.trim() : '';
   if (link && !/^https:\/\/\S+$/i.test(link)) throw new UserError('The link must start with https://');
+  const current = items.find((e) => e.id === input.id);
   const item: Evidence = drop({
-    id: items.find((e) => e.id === input.id)?.id ?? newId(),
+    id: current?.id ?? newId(),
+    forSample: (current ? current.forSample : input.forSample === true) || undefined,
     type: text(input.type, 'Evidence type', 60).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
     name: text(input.name, 'Name', 120),
     owner: typeof input.owner === 'string' ? input.owner.trim().slice(0, 80) : undefined,

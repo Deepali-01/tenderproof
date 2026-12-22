@@ -44,6 +44,8 @@ export interface Evidence {
   value?: number;
   currency?: string;
   completedOn?: Day;
+  /** Added while trying a sample tender. Removed when the samples are reset. */
+  forSample?: boolean;
 }
 
 export interface Tender {

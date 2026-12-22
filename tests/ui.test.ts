@@ -82,6 +82,13 @@ describe('the page', () => {
     await click('Save');
     expect(banner()).toBe('READY TO BID: 14 days left');
   });
+  it('starts over completely after a reset', async () => {
+    await click('Reset samples');
+    expect(banner()).toBe('CLARIFY FIRST: 14 days left');
+    expect(buttons('Decide')).toHaveLength(2);
+    expect(buttons('Add evidence').length).toBeGreaterThan(0);
+    expect(page()).toContain('No evidence of this type has been added.');
+  });
   it('shows Tender B as do not bid', async () => {
     const select = field('tender');
     select.props.onChange(select.props.options[1]);
@@ -95,6 +102,13 @@ describe('the page', () => {
     expect(page()).toContain('Tender text is required.');
     expect(buttons('Find requirements')).toHaveLength(1);
     await click('Cancel');
+  });
+  it('shows a rejected quote next to the box', async () => {
+    field('quote').props.onChange({ target: { value: 'Bidders must hold an ISO 14001 certificate' } });
+    await settle();
+    await click('Check and add');
+    const messages = all().filter((n) => n.type === 'SectionMessage').map(textOf);
+    expect(messages.filter((m) => m.startsWith('Rejected'))).toHaveLength(1);
   });
   it('rendered without any React error', () => expect(errors).toEqual([]));
 });

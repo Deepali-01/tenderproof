@@ -251,6 +251,7 @@ const App = () => {
   const [notice, setNotice] = useState('');
   const [quote, setQuote] = useState('');
   const [quoteKey, setQuoteKey] = useState(0);
+  const [quoteResult, setQuoteResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   const refresh = useCallback(async (want?: string) => {
     const items = await call<TenderSummary[]>('list');
@@ -328,12 +329,12 @@ const App = () => {
   const taskFor = (id: string) => tasks.find((t) => t.requirementId === id);
 
   const fixButton = (f: Finding) => {
-    if (requirement(f.requirementId).type === 'MANUAL') return <Button spacing="compact" onClick={() => setDialog({ kind: 'decide', item: f })}>Decide</Button>;
+    if (requirement(f.requirementId).type === 'MANUAL') return <Button spacing="compact" onClick={() => setDialog({ kind: 'decide', item: f })}>{f.status === 'UNCLEAR' ? 'Decide' : 'Change'}</Button>;
     if (f.status === 'MET') return null;
     const old = evidence.find((e) => f.evidenceIds.includes(e.id));
     const replace = old && requirement(f.requirementId).type !== 'MIN_COUNT';
     return (
-      <Button spacing="compact" onClick={() => setDialog({ kind: 'evidence', item: replace ? old : { type: requirement(f.requirementId).evidenceType } })}>
+      <Button spacing="compact" onClick={() => setDialog({ kind: 'evidence', item: replace ? old : { type: requirement(f.requirementId).evidenceType, forSample: tender.isSample } })}>
         {replace ? 'Update evidence' : 'Add evidence'}
       </Button>
     );
@@ -345,7 +346,7 @@ const App = () => {
         <Box xcss={xcss({ minWidth: '320px' })}>
           <Label labelFor="tender">Tender</Label>
           <Select inputId="tender" value={{ value: tender.id, label: tender.name }} options={list.map((t) => ({ value: t.id, label: `${t.name} - ${VERDICT[t.verdict].label}` }))}
-            onChange={(o: any) => attempt('view', () => refresh(o.value))} />
+            onChange={(o: any) => { setQuoteResult(null); attempt('view', () => refresh(o.value)); }} />
         </Box>
         <ButtonGroup>
           <Button onClick={() => setDialog({ kind: 'tender' })}>Add a tender</Button>
@@ -421,7 +422,7 @@ const App = () => {
         <TabPanel>
           <Box xcss={xcss({ paddingBlock: 'space.200' })}>
             <Stack space="space.200">
-              <Inline spread="space-between" alignBlock="center"><Text>One library, shared by every tender on this site.</Text><Button appearance="primary" onClick={() => setDialog({ kind: 'evidence', item: {} })}>Add evidence</Button></Inline>
+              <Inline spread="space-between" alignBlock="center"><Text>One library, shared by every tender on this site.</Text><Button appearance="primary" onClick={() => setDialog({ kind: 'evidence', item: { forSample: tender.isSample } })}>Add evidence</Button></Inline>
               {evidence.length === 0 ? <Text>No evidence yet.</Text> : null}
               <DynamicTable
                 head={{ cells: [{ key: 'name', content: 'Evidence', isSortable: true }, { key: 'type', content: 'Type', isSortable: true }, { key: 'detail', content: 'Details' }, { key: 'owner', content: 'Team' }, { key: 'do', content: '' }] }}
@@ -444,7 +445,7 @@ const App = () => {
             {questions.length === 0 ? <Text>There is nothing to ask the buyer.</Text> : (
               <Stack space="space.150">
                 <Text>Copy these into your message to the buyer.</Text>
-                <TextArea key={questions.map((q) => q.requirementId).join()} isReadOnly minimumRows={6} defaultValue={questions.map((q, i) => `${i + 1}. ${q.question}`).join('\n')} />
+                {questions.map((q, i) => <Text key={q.requirementId}>{`${i + 1}. ${q.question}`}</Text>)}
               </Stack>
             )}
           </Box>
@@ -456,12 +457,19 @@ const App = () => {
               <Textfield key={quoteKey} id="quote" placeholder="Paste the exact words from the tender" onChange={(e: any) => setQuote(e.target.value)} />
               <HelperMessage>If the words aren't in the tender, TenderProof rejects them.</HelperMessage>
               <Box><LoadingButton isLoading={busy === 'quote'} isDisabled={!quote.trim()} onClick={() => attempt('quote', async () => {
-                await call('addRequirement', { tenderId: tender.id, quote });
+                setQuoteResult(null);
+                try {
+                  await call('addRequirement', { tenderId: tender.id, quote });
+                } catch (e) {
+                  setQuoteResult({ ok: false, text: (e as Error).message });
+                  return;
+                }
                 setQuote('');
                 setQuoteKey((k) => k + 1);
-                setNotice('Added to the review list.');
+                setQuoteResult({ ok: true, text: 'Found in the tender. Review it on the Requirements tab.' });
                 await refresh(selected);
               })}>Check and add</LoadingButton></Box>
+              {quoteResult ? <SectionMessage appearance={quoteResult.ok ? 'success' : 'error'}><Text>{quoteResult.text}</Text></SectionMessage> : null}
               <Heading size="small">Tender text</Heading>
               {tender.text.split(/\n+/).map((line, i) => <Text key={i}>{line}</Text>)}
             </Stack>

@@ -61,6 +61,16 @@ describe('full bid journey', () => {
   });
 });
 
+describe('resetting the samples', () => {
+  it('removes evidence added during the demo, so it starts over', async () => {
+    const { a } = await samples();
+    await ok('putEvidence', { type: 'accountant-certificate', name: 'Demo certificate', forSample: true });
+    expect((await ok('view', { tenderId: a })).assessment.counts.GAP).toBe(0);
+    const again = await samples();
+    expect((await ok('view', { tenderId: again.a })).assessment.counts).toEqual({ MET: 8, EXPIRES_TOO_SOON: 1, GAP: 1, UNCLEAR: 2 });
+  });
+});
+
 describe('Jira work', () => {
   it('a double click creates each work item once', async () => {
     const { a } = await samples();
